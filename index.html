@@ -23,6 +23,7 @@
   .empty{color:#999;text-align:center;padding:20px 0}
   button{width:100%;padding:13px;border:0;border-radius:10px;background:#2b2118;color:#fff;font-size:16px;font-weight:700;cursor:pointer;margin-top:14px}
   button:disabled{opacity:.4;cursor:not-allowed}
+  .btn-reset{background:#e8ded2;color:#2b2118}
   .note{font-size:12px;color:#888;margin-top:10px}
 </style>
 </head>
@@ -60,6 +61,7 @@
 
     <p class="total" id="summary"></p>
     <button id="copyBtn" onclick="copyResult()" disabled>Copy Hasil</button>
+    <button class="btn-reset" onclick="resetAll()">Reset</button>
   </div>
 </div>
 
@@ -95,7 +97,6 @@ Object.keys(RECIPES).forEach(n => sel.add(new Option(n, n)));
 
 const fmt = n => n.toLocaleString('id-ID',{maximumFractionDigits:2});
 
-// Baca format Indonesia: "4.000" = 4000, "4,5" = 4.5, "4.000,5" = 4000.5
 function parsePos(v){
   let s = String(v).trim().replace(/\s/g,'');
   if(!s) return null;
@@ -105,35 +106,33 @@ function parsePos(v){
   return (isFinite(n) && n > 0 && n <= MAX) ? n : null;
 }
 
+let currentScale = null;
+
 function calculate(source){
   const r = RECIPES[sel.value];
   document.getElementById('baseInfo').textContent = fmt(r.yield)+' '+r.unit;
 
-  let scale = null;
-  if(source === 'cup'){
-    const cup = parsePos(cEl.value);
-    if(cup !== null){ scale = cup; yEl.value = fmt(r.yield*scale); }
-    else yEl.value = '';
-  } else {
-    const y = parsePos(yEl.value);
-    if(y !== null){ scale = y / r.yield; cEl.value = fmt(scale); }
-    else cEl.value = '';
+  const activeEl = source === 'cup' ? cEl : yEl;
+  const otherEl  = source === 'cup' ? yEl : cEl;
+
+  if(activeEl.value.trim() === '') return;
+
+  const val = parsePos(activeEl.value);
+  if(val === null) return;
+
+  currentScale = source === 'cup' ? val : val / r.yield;
+  const scale = currentScale;
+
+  if(document.activeElement !== otherEl){
+    otherEl.value = fmt(source === 'cup' ? r.yield * scale : scale);
   }
 
   const tbody = document.getElementById('result');
   const rawWrap = document.getElementById('rawWrap');
   const summary = document.getElementById('summary');
 
-  if(scale === null){
-    tbody.innerHTML = '<tr><td colspan="3" class="empty">Isi target yield atau jumlah cup dulu ya</td></tr>';
-    rawWrap.style.display = 'none';
-    summary.textContent = '';
-    copyBtn.disabled = true;
-    return;
-  }
-
   let html = '';
-  const raw = {}; // key: nama|unit -> total bahan mentah
+  const raw = {};
   const addRaw = (name,qty,unit)=>{
     const k = name+'|'+unit;
     raw[k] = (raw[k] || 0) + qty;
@@ -168,6 +167,19 @@ function calculate(source){
   copyBtn.disabled = false;
 }
 
+function resetAll(){
+  currentScale = null;
+  yEl.value = '';
+  cEl.value = '';
+  document.getElementById('result').innerHTML =
+    '<tr><td colspan="3" class="empty">Isi target yield atau jumlah cup dulu ya</td></tr>';
+  document.getElementById('rawWrap').style.display = 'none';
+  document.getElementById('summary').textContent = '';
+  copyBtn.disabled = true;
+  const r = RECIPES[sel.value];
+  document.getElementById('baseInfo').textContent = fmt(r.yield)+' '+r.unit;
+}
+
 async function copyResult(){
   const lines = [sel.value, document.getElementById('summary').textContent, '', 'Bahan:'];
   document.querySelectorAll('#result tr').forEach(tr=>{
@@ -194,10 +206,10 @@ async function copyResult(){
   setTimeout(()=>copyBtn.textContent='Copy Hasil', 1500);
 }
 
-sel.onchange = ()=>{ yEl.value=''; cEl.value=''; calculate('yield'); };
+sel.onchange = resetAll;
 yEl.oninput = ()=>calculate('yield');
 cEl.oninput = ()=>calculate('cup');
-calculate('yield');
+resetAll();
 </script>
 </body>
 </html>
