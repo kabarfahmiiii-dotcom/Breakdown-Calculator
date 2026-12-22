@@ -38,11 +38,11 @@
     <div class="row">
       <div>
         <label for="targetYield">Target Yield</label>
-        <input id="targetYield" type="text" inputmode="decimal" placeholder="cth: 4.000">
+        <input id="targetYield" type="text" inputmode="decimal" autocomplete="off" placeholder="cth: 4.000">
       </div>
       <div>
         <label for="targetCup">atau Jumlah Cup / Batch</label>
-        <input id="targetCup" type="text" inputmode="decimal" placeholder="cth: 10">
+        <input id="targetCup" type="text" inputmode="decimal" autocomplete="off" placeholder="cth: 10">
       </div>
     </div>
     <div class="note">Isi salah satu aja, format 4.000 atau 4,5 juga bisa. Yield resep dasar: <b id="baseInfo"></b></div>
@@ -68,10 +68,10 @@
 <script>
 const RECIPES = {
   "ESPRESSO": {yield:36, unit:"ml", items:[["Beans",18,"gr"],["Water",50,"ml"]]},
-  "BIANG LC REGULAR": {yield:70, unit:"gr", items:[["Creamer Powder",20,"gr"],["BTS",50,"gr"]]},
+  "BIANG LC REGULAR": {yield:70, unit:"gr", items:[["Creamer Liquid",20,"ml"],["BTS",50,"gr"]]},
   "BIANG LC KICK!": {yield:90, unit:"gr", items:[["Espresso",45,"ml"],["BTS",45,"gr"]]},
-  "BIANG LC REGULAR UPSIZE": {yield:130, unit:"gr", items:[["Espresso",25,"ml"],["Creamer Powder",25,"gr"],["BTS",80,"gr"]]},
-  "BIANG LC 1 LITER": {yield:475, unit:"gr", items:[["Espresso",75,"ml"],["Creamer Powder",75,"gr"],["BTS",200,"gr"],["Water",125,"ml"]]},
+  "BIANG LC REGULAR UPSIZE": {yield:130, unit:"gr", items:[["Espresso",25,"ml"],["Creamer Liquid",25,"ml"],["BTS",80,"gr"]]},
+  "BIANG LC 1 LITER": {yield:475, unit:"gr", items:[["Espresso",75,"ml"],["Creamer Liquid",75,"ml"],["BTS",200,"gr"],["Water",125,"ml"]]},
   "BIANG MATCHA": {yield:60, unit:"gr", items:[["Matcha Powder",25,"gr"],["Water",25,"ml"],["Creamer Liquid",10,"ml"]]},
   "BIANG CHOCOLATE": {yield:70, unit:"gr", items:[["Choco Powder",20,"gr"],["Water",40,"ml"],["Creamer Liquid",10,"ml"]]},
   "LC REG NORMAL": {yield:210, unit:"ml", items:[["Espresso",20,"ml"],["Creamer Powder",20,"gr"],["BTS",50,"gr"],["Susu",120,"ml"]]},
@@ -106,7 +106,13 @@ function parsePos(v){
   return (isFinite(n) && n > 0 && n <= MAX) ? n : null;
 }
 
-let currentScale = null;
+function clearResult(){
+  document.getElementById('result').innerHTML =
+    '<tr><td colspan="3" class="empty">Isi target yield atau jumlah cup dulu ya</td></tr>';
+  document.getElementById('rawWrap').style.display = 'none';
+  document.getElementById('summary').textContent = '';
+  copyBtn.disabled = true;
+}
 
 function calculate(source){
   const r = RECIPES[sel.value];
@@ -115,21 +121,15 @@ function calculate(source){
   const activeEl = source === 'cup' ? cEl : yEl;
   const otherEl  = source === 'cup' ? yEl : cEl;
 
-  if(activeEl.value.trim() === '') return;
-
   const val = parsePos(activeEl.value);
-  if(val === null) return;
-
-  currentScale = source === 'cup' ? val : val / r.yield;
-  const scale = currentScale;
-
-  if(document.activeElement !== otherEl){
-    otherEl.value = fmt(source === 'cup' ? r.yield * scale : scale);
+  if(val === null){
+    otherEl.value = '';
+    clearResult();
+    return;
   }
 
-  const tbody = document.getElementById('result');
-  const rawWrap = document.getElementById('rawWrap');
-  const summary = document.getElementById('summary');
+  const scale = source === 'cup' ? val : val / r.yield;
+  otherEl.value = fmt(source === 'cup' ? r.yield * scale : scale);
 
   let html = '';
   const raw = {};
@@ -154,28 +154,23 @@ function calculate(source){
     }
   });
 
-  tbody.innerHTML = html;
+  document.getElementById('result').innerHTML = html;
   document.getElementById('rawResult').innerHTML =
     Object.entries(raw).map(([k,v])=>{
       const [name,unit] = k.split('|');
       return `<tr><td>${name}</td><td>${fmt(v)}</td><td>${unit}</td></tr>`;
     }).join('');
-  rawWrap.style.display = 'block';
+  document.getElementById('rawWrap').style.display = 'block';
 
-  summary.textContent =
+  document.getElementById('summary').textContent =
     `Total Yield: ${fmt(r.yield*scale)} ${r.unit} • Total Cup/Batch: ${fmt(scale)}`;
   copyBtn.disabled = false;
 }
 
 function resetAll(){
-  currentScale = null;
   yEl.value = '';
   cEl.value = '';
-  document.getElementById('result').innerHTML =
-    '<tr><td colspan="3" class="empty">Isi target yield atau jumlah cup dulu ya</td></tr>';
-  document.getElementById('rawWrap').style.display = 'none';
-  document.getElementById('summary').textContent = '';
-  copyBtn.disabled = true;
+  clearResult();
   const r = RECIPES[sel.value];
   document.getElementById('baseInfo').textContent = fmt(r.yield)+' '+r.unit;
 }
@@ -209,6 +204,12 @@ async function copyResult(){
 sel.onchange = resetAll;
 yEl.oninput = ()=>calculate('yield');
 cEl.oninput = ()=>calculate('cup');
+
+// Tap field = isi langsung ke-select, tinggal ketik angka baru
+[yEl, cEl].forEach(el=>{
+  el.addEventListener('focus', ()=> setTimeout(()=>el.select(), 0));
+});
+
 resetAll();
 </script>
 </body>
