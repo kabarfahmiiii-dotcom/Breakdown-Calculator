@@ -42,7 +42,7 @@
         <input id="targetCup" type="text" inputmode="decimal" placeholder="cth: 10">
       </div>
     </div>
-    <div class="note">Isi salah satu aja, format 4.000 atau 4,5 juga bisa. Yield resep dasar: <b id="baseInfo"></b></div>
+    <div class="note">Isi salah satu aja, format 4.000 juga bisa. Yield resep dasar: <b id="baseInfo"></b></div>
   </div>
   <div class="card">
     <table>
@@ -84,7 +84,7 @@ const yEl = document.getElementById('targetYield');
 const cEl = document.getElementById('targetCup');
 const copyBtn = document.getElementById('copyBtn');
 Object.keys(RECIPES).forEach(n => sel.add(new Option(n, n)));
-const fmt = n => n.toLocaleString('id-ID',{maximumFractionDigits:2});
+const fmt = n => Math.round(n).toLocaleString('id-ID');
 function parsePos(v){
   let s = String(v).trim().replace(/\s/g,'');
   if(!s) return null;
