@@ -23,12 +23,19 @@
   .empty{color:#999;text-align:center;padding:20px 0}
   button{width:100%;padding:13px;border:0;border-radius:10px;background:#2b2118;color:#fff;font-size:16px;font-weight:700;cursor:pointer;margin-top:14px}
   button:disabled{opacity:.4;cursor:not-allowed}
+  button.secondary{background:#fff;color:#2b2118;border:1.5px solid #2b2118}
+  button.danger{background:#fff;color:#b42318;border:1.5px solid #f0c4c0}
   .note{font-size:12px;color:#888;margin-top:10px}
+  .entry{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #eee;font-size:14px}
+  .entry b{display:block}
+  .entry small{color:#888}
+  .del{width:auto;margin:0;padding:8px 12px;background:#fff7f6;color:#b42318;border:1px solid #f0c4c0;font-size:14px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>☕ Breakdown Calculator</h1>
+
   <div class="card">
     <label for="recipe">Pilih Resep / WIP</label>
     <select id="recipe"></select>
@@ -44,6 +51,7 @@
     </div>
     <div class="note">Isi salah satu aja, format 4.000 juga bisa. Yield resep dasar: <b id="baseInfo"></b></div>
   </div>
+
   <div class="card">
     <table>
       <thead><tr><th>Nama Barang</th><th>Qty</th><th>Unit</th></tr></thead>
@@ -54,9 +62,22 @@
       <table><tbody id="rawResult"></tbody></table>
     </div>
     <p class="total" id="summary"></p>
-    <button id="copyBtn" onclick="copyResult()" disabled>Copy Hasil</button>
+    <button id="addBtn" onclick="addEntry()" disabled>+ Tambah ke Total</button>
+    <button id="copyBtn" class="secondary" onclick="copyResult()" disabled>Copy Hasil Ini</button>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">🧾 Total Gabungan</h2>
+    <div id="entryList"><div class="empty">Belum ada yang ditambahin.<br>Hitung satu WIP, terus klik + Tambah ke Total.</div></div>
+    <div id="grandWrap" style="display:none">
+      <h2>Total Bahan Mentah Gabungan</h2>
+      <table><tbody id="grandResult"></tbody></table>
+    </div>
+    <button id="copyGrandBtn" onclick="copyGrand()" disabled>Copy Total Gabungan</button>
+    <button id="resetBtn" class="danger" onclick="resetEntries()" disabled>Reset Total Gabungan</button>
   </div>
 </div>
+
 <script>
 const RECIPES = {
   "ESPRESSO": {yield:36, unit:"ml", items:[["Beans",18,"gr"],["Water",50,"ml"]]},
@@ -64,8 +85,8 @@ const RECIPES = {
   "BIANG LC KICK!": {yield:90, unit:"gr", items:[["Espresso",45,"ml"],["BTS",45,"gr"]]},
   "BIANG LC REGULAR UPSIZE": {yield:130, unit:"gr", items:[["Espresso",25,"ml"],["Creamer Liquid",25,"ml"],["BTS",80,"gr"]]},
   "BIANG LC 1 LITER": {yield:475, unit:"gr", items:[["Espresso",75,"ml"],["Creamer Liquid",75,"ml"],["BTS",200,"gr"],["Water",125,"ml"]]},
-  "BIANG MATCHA": {yield:60, unit:"gr", items:[["Matcha Powder",25,"gr"],["Water",25,"ml"],["Creamer Liquid",10,"ml"]]},
-  "BIANG CHOCOLATE": {yield:70, unit:"gr", items:[["Choco Powder",20,"gr"],["Water",40,"ml"],["Creamer Liquid",10,"ml"]]},
+  "BIANG MATCHA": {yield:50, unit:"gr", items:[["Matcha Powder",25,"gr"],["Water",25,"ml"]]},
+  "BIANG CHOCOLATE": {yield:60, unit:"gr", items:[["Choco Powder",20,"gr"],["Water",40,"ml"]]},
   "LC REG NORMAL": {yield:210, unit:"ml", items:[["Espresso",20,"ml"],["Creamer Liquid",20,"ml"],["BTS",50,"gr"],["Susu",120,"ml"]]},
   "LC REG LESS SWEET": {yield:180, unit:"ml", items:[["Espresso",20,"ml"],["Creamer Liquid",20,"ml"],["BTS",40,"gr"],["Susu",120,"ml"]]},
   "MILK BASED DIRTY": {yield:170, unit:"ml", items:[["Almond Koka",70,"ml"],["Fresh Milk",50,"ml"],["Creamer Liquid",40,"ml"],["Egmt",10,"ml"]]},
@@ -83,8 +104,13 @@ const sel = document.getElementById('recipe');
 const yEl = document.getElementById('targetYield');
 const cEl = document.getElementById('targetCup');
 const copyBtn = document.getElementById('copyBtn');
+const addBtn = document.getElementById('addBtn');
 Object.keys(RECIPES).forEach(n => sel.add(new Option(n, n)));
 const fmt = n => Math.round(n).toLocaleString('id-ID');
+
+let currentScale = null;
+let entries = [];
+
 function parsePos(v){
   let s = String(v).trim().replace(/\s/g,'');
   if(!s) return null;
@@ -93,6 +119,31 @@ function parsePos(v){
   const n = Number(s);
   return (isFinite(n) && n > 0 && n <= MAX) ? n : null;
 }
+
+function collectRaw(recipeName, scale, raw){
+  RECIPES[recipeName].items.forEach(([name,qty,unit])=>{
+    const total = qty * scale;
+    const sub = BREAKDOWN[name];
+    if(sub){
+      sub.items.forEach(([sn,sq,su])=>{
+        const k = sn+'|'+su;
+        raw[k] = (raw[k] || 0) + total / sub.baseYield * sq;
+      });
+    } else {
+      const k = name+'|'+unit;
+      raw[k] = (raw[k] || 0) + total;
+    }
+  });
+  return raw;
+}
+
+function rawRows(raw){
+  return Object.entries(raw).map(([k,v])=>{
+    const [name,unit] = k.split('|');
+    return `<tr><td>${name}</td><td>${fmt(v)}</td><td>${unit}</td></tr>`;
+  }).join('');
+}
+
 function calculate(source){
   const r = RECIPES[sel.value];
   document.getElementById('baseInfo').textContent = fmt(r.yield)+' '+r.unit;
@@ -106,56 +157,89 @@ function calculate(source){
     if(y !== null){ scale = y / r.yield; cEl.value = fmt(scale); }
     else cEl.value = '';
   }
+  currentScale = scale;
+
   const tbody = document.getElementById('result');
   const rawWrap = document.getElementById('rawWrap');
   const summary = document.getElementById('summary');
+
   if(scale === null){
     tbody.innerHTML = '<tr><td colspan="3" class="empty">Isi target yield atau jumlah cup dulu ya</td></tr>';
     rawWrap.style.display = 'none';
     summary.textContent = '';
     copyBtn.disabled = true;
+    addBtn.disabled = true;
     return;
   }
+
   let html = '';
-  const raw = {};
-  const addRaw = (name,qty,unit)=>{
-    const k = name+'|'+unit;
-    raw[k] = (raw[k] || 0) + qty;
-  };
   r.items.forEach(([name,qty,unit])=>{
     const total = qty * scale;
     html += `<tr><td>${name}</td><td>${fmt(total)}</td><td>${unit}</td></tr>`;
     const sub = BREAKDOWN[name];
     if(sub){
       sub.items.forEach(([sn,sq,su])=>{
-        const subTotal = total / sub.baseYield * sq;
-        html += `<tr class="sub"><td>↳ ${sn}</td><td>${fmt(subTotal)}</td><td>${su}</td></tr>`;
-        addRaw(sn, subTotal, su);
+        html += `<tr class="sub"><td>↳ ${sn}</td><td>${fmt(total / sub.baseYield * sq)}</td><td>${su}</td></tr>`;
       });
-    } else {
-      addRaw(name, total, unit);
     }
   });
   tbody.innerHTML = html;
-  document.getElementById('rawResult').innerHTML =
-    Object.entries(raw).map(([k,v])=>{
-      const [name,unit] = k.split('|');
-      return `<tr><td>${name}</td><td>${fmt(v)}</td><td>${unit}</td></tr>`;
-    }).join('');
+  document.getElementById('rawResult').innerHTML = rawRows(collectRaw(sel.value, scale, {}));
   rawWrap.style.display = 'block';
   summary.textContent = `Total Yield: ${fmt(r.yield*scale)} ${r.unit} • Total Cup/Batch: ${fmt(scale)}`;
   copyBtn.disabled = false;
+  addBtn.disabled = false;
 }
-async function copyResult(){
-  const lines = [sel.value, document.getElementById('summary').textContent, '', 'Bahan:'];
-  document.querySelectorAll('#result tr').forEach(tr=>{
-    lines.push([...tr.cells].map(td=>td.textContent.trim()).join(' '));
-  });
-  lines.push('', 'Total Bahan Mentah:');
-  document.querySelectorAll('#rawResult tr').forEach(tr=>{
-    lines.push([...tr.cells].map(td=>td.textContent.trim()).join(' '));
-  });
-  const text = lines.join('\n');
+
+function addEntry(){
+  if(currentScale === null) return;
+  const r = RECIPES[sel.value];
+  entries.push({name:sel.value, scale:currentScale, yieldTotal:r.yield*currentScale, unit:r.unit});
+  renderEntries();
+  addBtn.textContent = 'Ketambah ✓';
+  setTimeout(()=>addBtn.textContent='+ Tambah ke Total', 1200);
+}
+
+function removeEntry(i){
+  entries.splice(i,1);
+  renderEntries();
+}
+
+function resetEntries(){
+  if(!confirm('Reset total gabungan?')) return;
+  entries = [];
+  renderEntries();
+}
+
+function renderEntries(){
+  const list = document.getElementById('entryList');
+  const grandWrap = document.getElementById('grandWrap');
+  const copyGrandBtn = document.getElementById('copyGrandBtn');
+  const resetBtn = document.getElementById('resetBtn');
+
+  if(!entries.length){
+    list.innerHTML = '<div class="empty">Belum ada yang ditambahin.<br>Hitung satu WIP, terus klik + Tambah ke Total.</div>';
+    grandWrap.style.display = 'none';
+    copyGrandBtn.disabled = true;
+    resetBtn.disabled = true;
+    return;
+  }
+
+  list.innerHTML = entries.map((e,i)=>`
+    <div class="entry">
+      <div><b>${e.name}</b><small>${fmt(e.yieldTotal)} ${e.unit} • ${fmt(e.scale)} cup/batch</small></div>
+      <button class="del" onclick="removeEntry(${i})">Hapus</button>
+    </div>`).join('');
+
+  const raw = {};
+  entries.forEach(e => collectRaw(e.name, e.scale, raw));
+  document.getElementById('grandResult').innerHTML = rawRows(raw);
+  grandWrap.style.display = 'block';
+  copyGrandBtn.disabled = false;
+  resetBtn.disabled = false;
+}
+
+async function copyText(text, btn, label){
   try{
     await navigator.clipboard.writeText(text);
   }catch(e){
@@ -167,13 +251,39 @@ async function copyResult(){
     document.execCommand('copy');
     ta.remove();
   }
-  copyBtn.textContent = 'Ke-copy ✓';
-  setTimeout(()=>copyBtn.textContent='Copy Hasil', 1500);
+  btn.textContent = 'Ke-copy ✓';
+  setTimeout(()=>btn.textContent=label, 1500);
 }
+
+function copyResult(){
+  const lines = [sel.value, document.getElementById('summary').textContent, '', 'Bahan:'];
+  document.querySelectorAll('#result tr').forEach(tr=>{
+    lines.push([...tr.cells].map(td=>td.textContent.trim()).join(' '));
+  });
+  lines.push('', 'Total Bahan Mentah:');
+  document.querySelectorAll('#rawResult tr').forEach(tr=>{
+    lines.push([...tr.cells].map(td=>td.textContent.trim()).join(' '));
+  });
+  copyText(lines.join('\n'), copyBtn, 'Copy Hasil Ini');
+}
+
+function copyGrand(){
+  const lines = ['TOTAL GABUNGAN', ''];
+  entries.forEach(e=>{
+    lines.push(`- ${e.name} : ${fmt(e.yieldTotal)} ${e.unit} (${fmt(e.scale)} cup/batch)`);
+  });
+  lines.push('', 'Total Bahan Mentah Gabungan:');
+  document.querySelectorAll('#grandResult tr').forEach(tr=>{
+    lines.push([...tr.cells].map(td=>td.textContent.trim()).join(' '));
+  });
+  copyText(lines.join('\n'), document.getElementById('copyGrandBtn'), 'Copy Total Gabungan');
+}
+
 sel.onchange = ()=>{ yEl.value=''; cEl.value=''; calculate('yield'); };
 yEl.oninput = ()=>calculate('yield');
 cEl.oninput = ()=>calculate('cup');
 calculate('yield');
+renderEntries();
 </script>
 </body>
 </html>
