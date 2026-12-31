@@ -29,11 +29,9 @@
 <body>
 <div class="wrap">
   <h1>☕ Breakdown Calculator</h1>
-
   <div class="card">
     <label for="recipe">Pilih Resep / WIP</label>
     <select id="recipe"></select>
-
     <div class="row">
       <div>
         <label for="targetYield">Target Yield</label>
@@ -46,23 +44,19 @@
     </div>
     <div class="note">Isi salah satu aja, format 4.000 atau 4,5 juga bisa. Yield resep dasar: <b id="baseInfo"></b></div>
   </div>
-
   <div class="card">
     <table>
       <thead><tr><th>Nama Barang</th><th>Qty</th><th>Unit</th></tr></thead>
       <tbody id="result"></tbody>
     </table>
-
     <div id="rawWrap" style="display:none">
       <h2>Total Bahan Mentah</h2>
       <table><tbody id="rawResult"></tbody></table>
     </div>
-
     <p class="total" id="summary"></p>
     <button id="copyBtn" onclick="copyResult()" disabled>Copy Hasil</button>
   </div>
 </div>
-
 <script>
 const RECIPES = {
   "ESPRESSO": {yield:36, unit:"ml", items:[["Beans",18,"gr"],["Water",50,"ml"]]},
@@ -80,22 +74,17 @@ const RECIPES = {
   "WIP PALM SUGAR": {yield:2, unit:"ml", items:[["Brown Sugar Powder",1,"gr"],["Water",1,"ml"]]},
   "WIP CHEESECLOUD": {yield:20, unit:"ml", items:[["Cheese Powder",5,"gr"],["Susu",15,"ml"]]}
 };
-
 const BREAKDOWN = {
-  "Espresso":       {baseYield:36, items:[["Beans",18,"gr"],["Water",50,"ml"]]},
-  "Creamer Liquid": {baseYield:2,  items:[["Creamer Powder",1,"gr"],["Water",1,"ml"]]}
+  "Espresso": {baseYield:36, items:[["Beans",18,"gr"],["Water",50,"ml"]]},
+  "Creamer Liquid": {baseYield:2, items:[["Creamer Powder",1,"gr"],["Water",1,"ml"]]}
 };
-
 const MAX = 10000000;
 const sel = document.getElementById('recipe');
 const yEl = document.getElementById('targetYield');
 const cEl = document.getElementById('targetCup');
 const copyBtn = document.getElementById('copyBtn');
 Object.keys(RECIPES).forEach(n => sel.add(new Option(n, n)));
-
 const fmt = n => n.toLocaleString('id-ID',{maximumFractionDigits:2});
-
-// Baca format Indonesia: "4.000" = 4000, "4,5" = 4.5, "4.000,5" = 4000.5
 function parsePos(v){
   let s = String(v).trim().replace(/\s/g,'');
   if(!s) return null;
@@ -104,11 +93,9 @@ function parsePos(v){
   const n = Number(s);
   return (isFinite(n) && n > 0 && n <= MAX) ? n : null;
 }
-
 function calculate(source){
   const r = RECIPES[sel.value];
   document.getElementById('baseInfo').textContent = fmt(r.yield)+' '+r.unit;
-
   let scale = null;
   if(source === 'cup'){
     const cup = parsePos(cEl.value);
@@ -119,11 +106,9 @@ function calculate(source){
     if(y !== null){ scale = y / r.yield; cEl.value = fmt(scale); }
     else cEl.value = '';
   }
-
   const tbody = document.getElementById('result');
   const rawWrap = document.getElementById('rawWrap');
   const summary = document.getElementById('summary');
-
   if(scale === null){
     tbody.innerHTML = '<tr><td colspan="3" class="empty">Isi target yield atau jumlah cup dulu ya</td></tr>';
     rawWrap.style.display = 'none';
@@ -131,18 +116,15 @@ function calculate(source){
     copyBtn.disabled = true;
     return;
   }
-
   let html = '';
-  const raw = {}; // key: nama|unit -> total bahan mentah
+  const raw = {};
   const addRaw = (name,qty,unit)=>{
     const k = name+'|'+unit;
     raw[k] = (raw[k] || 0) + qty;
   };
-
   r.items.forEach(([name,qty,unit])=>{
     const total = qty * scale;
     html += `<tr><td>${name}</td><td>${fmt(total)}</td><td>${unit}</td></tr>`;
-
     const sub = BREAKDOWN[name];
     if(sub){
       sub.items.forEach(([sn,sq,su])=>{
@@ -154,7 +136,6 @@ function calculate(source){
       addRaw(name, total, unit);
     }
   });
-
   tbody.innerHTML = html;
   document.getElementById('rawResult').innerHTML =
     Object.entries(raw).map(([k,v])=>{
@@ -162,12 +143,9 @@ function calculate(source){
       return `<tr><td>${name}</td><td>${fmt(v)}</td><td>${unit}</td></tr>`;
     }).join('');
   rawWrap.style.display = 'block';
-
-  summary.textContent =
-    `Total Yield: ${fmt(r.yield*scale)} ${r.unit} • Total Cup/Batch: ${fmt(scale)}`;
+  summary.textContent = `Total Yield: ${fmt(r.yield*scale)} ${r.unit} • Total Cup/Batch: ${fmt(scale)}`;
   copyBtn.disabled = false;
 }
-
 async function copyResult(){
   const lines = [sel.value, document.getElementById('summary').textContent, '', 'Bahan:'];
   document.querySelectorAll('#result tr').forEach(tr=>{
@@ -178,7 +156,6 @@ async function copyResult(){
     lines.push([...tr.cells].map(td=>td.textContent.trim()).join(' '));
   });
   const text = lines.join('\n');
-
   try{
     await navigator.clipboard.writeText(text);
   }catch(e){
@@ -193,7 +170,6 @@ async function copyResult(){
   copyBtn.textContent = 'Ke-copy ✓';
   setTimeout(()=>copyBtn.textContent='Copy Hasil', 1500);
 }
-
 sel.onchange = ()=>{ yEl.value=''; cEl.value=''; calculate('yield'); };
 yEl.oninput = ()=>calculate('yield');
 cEl.oninput = ()=>calculate('cup');
